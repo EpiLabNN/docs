@@ -72,7 +72,7 @@
   <p>Each new infection is reported independently with probability 0.70. The model input is the resulting vector of 21 daily reported new-infection counts. Jaden’s 1,600 seeded checks verified conservation, nonnegative counts, reporting bounds, deterministic replay by seed, and zero-transmission edge cases.</p>
 
   <figure class="figure compact">
-    <img src="../simulator/sample_trajectories.png" alt="Three simulated epidemic trajectories" />
+    <img src="figures/sample_trajectories.png" alt="Three simulated epidemic trajectories" />
     <figcaption><strong>Figure 1.</strong> Three simulated outbreaks at 70% reporting. Bars are new infections, dots are reported cases, and dashed curves are the expected reports used by the classical fit. The β = 0.09 example dies out early; each panel uses its own scale.</figcaption>
   </figure>
 
@@ -107,8 +107,8 @@
   <p>Nine learning-rate and batch-size combinations were ranked by mean validation MAE over seeds 3346–3348. The selected setting improved validation MAE by about 0.8% over the starting configuration. The tuning code receives no test features or labels; an automated test enforces that boundary.</p>
 
   <figure class="figure compact">
-    <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/training_loss.png" alt="Training and validation loss for seed 4346" />
-    <figcaption><strong>Figure 2.</strong> Seed 4346 training and validation MSE. Epoch 66 had the lowest validation loss; training stopped at epoch 96 and restored that checkpoint.</figcaption>
+    <img src="figures/average/training_loss.png" alt="Training and validation loss for all confirmation seeds" />
+    <figcaption><strong>Figure 2.</strong> Training and validation MSE for seeds 4346–4348. Markers identify the validation-selected checkpoints at epochs 66, 42, and 92; each run stopped 30 epochs later.</figcaption>
   </figure>
 
   <h3>4.2 Classical SIR least-squares baseline</h3>
@@ -144,14 +144,14 @@
   </table>
   <p>At standard reporting, the network reduced MAE by 18.7%, 19.3%, and 19.2% on the three seeds; all cleared the 10% goal. Across-seed variation was small. Preliminary seeds showed the same direction before tuning (0.01436 versus 0.01800 MAE), reducing concern that the result was created by hyperparameter search.</p>
 
-  <div class="figure-grid">
+  <div class="figure-grid main-results-grid">
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/beta_estimates.png" alt="Standard reporting beta estimates" />
-      <figcaption><strong>Figure 3.</strong> Seed 4346 at 70% reporting. Network MAE 0.01449; SIR MAE 0.01783.</figcaption>
+      <img src="figures/average/standard/beta_estimates.png" alt="Pooled standard-reporting beta estimates" />
+      <figcaption><strong>Figure 3.</strong> All 2,250 confirmation outbreaks at 70% reporting. Network MAE 0.01443; SIR MAE 0.01784.</figcaption>
     </figure>
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/reduced_reporting/beta_estimates.png" alt="Reduced reporting beta estimates" />
-      <figcaption><strong>Figure 4.</strong> The same seed at 50% reporting while both estimators retain 70% calibration.</figcaption>
+      <img src="figures/average/reduced_reporting/beta_estimates.png" alt="Pooled reduced-reporting beta estimates" />
+      <figcaption><strong>Figure 4.</strong> The same 2,250 outbreaks thinned to 50% reporting while both estimators retain 70% calibration. Network MAE 0.01557; SIR MAE 0.02427.</figcaption>
     </figure>
   </div>
 
@@ -160,12 +160,12 @@
 
   <div class="figure-grid">
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/absolute_error.png" alt="Standard reporting absolute error" />
-      <figcaption><strong>Figure 5.</strong> Absolute β errors at 70% reporting.</figcaption>
+      <img src="figures/average/standard/absolute_error.png" alt="Pooled standard-reporting absolute error" />
+      <figcaption><strong>Figure 5.</strong> Absolute β errors for all 2,250 confirmation outbreaks at 70% reporting.</figcaption>
     </figure>
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/reduced_reporting/absolute_error.png" alt="Reduced reporting absolute error" />
-      <figcaption><strong>Figure 6.</strong> At 50% reporting, the classical error distribution spreads further right.</figcaption>
+      <img src="figures/average/reduced_reporting/absolute_error.png" alt="Pooled reduced-reporting absolute error" />
+      <figcaption><strong>Figure 6.</strong> Across all 2,250 outbreaks at 50% reporting, the classical error distribution spreads further right.</figcaption>
     </figure>
   </div>
 
@@ -271,20 +271,28 @@ npm --prefix frontend run check</pre>
   <h2>Appendix B. Additional Confirmation Figures</h2>
   <div class="figure-grid">
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4347/figures/standard/beta_estimates.png" alt="Seed 4347 standard estimates" />
-      <figcaption><strong>Figure 7.</strong> Seed 4347, 70% reporting: NN MAE 0.01435; SIR MAE 0.01778.</figcaption>
+      <img src="figures/seed_4346/standard/beta_estimates.png" alt="Seed 4346 standard estimates" />
+      <figcaption><strong>Figure 7.</strong> Seed 4346, 70% reporting: NN MAE 0.01449; SIR MAE 0.01783.</figcaption>
     </figure>
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4347/figures/reduced_reporting/beta_estimates.png" alt="Seed 4347 reduced estimates" />
-      <figcaption><strong>Figure 8.</strong> Seed 4347, 50% reporting: NN MAE 0.01576; SIR MAE 0.02458.</figcaption>
+      <img src="figures/seed_4346/reduced_reporting/beta_estimates.png" alt="Seed 4346 reduced estimates" />
+      <figcaption><strong>Figure 8.</strong> Seed 4346, 50% reporting: NN MAE 0.01561; SIR MAE 0.02400.</figcaption>
     </figure>
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4348/figures/standard/beta_estimates.png" alt="Seed 4348 standard estimates" />
-      <figcaption><strong>Figure 9.</strong> Seed 4348, 70% reporting: NN MAE 0.01447; SIR MAE 0.01790.</figcaption>
+      <img src="figures/seed_4347/standard/beta_estimates.png" alt="Seed 4347 standard estimates" />
+      <figcaption><strong>Figure 9.</strong> Seed 4347, 70% reporting: NN MAE 0.01435; SIR MAE 0.01778.</figcaption>
     </figure>
     <figure class="figure">
-      <img src="../neural_network/artifacts/alan_candidate_final/seed_4348/figures/reduced_reporting/beta_estimates.png" alt="Seed 4348 reduced estimates" />
-      <figcaption><strong>Figure 10.</strong> Seed 4348, 50% reporting: NN MAE 0.01533; SIR MAE 0.02424.</figcaption>
+      <img src="figures/seed_4347/reduced_reporting/beta_estimates.png" alt="Seed 4347 reduced estimates" />
+      <figcaption><strong>Figure 10.</strong> Seed 4347, 50% reporting: NN MAE 0.01576; SIR MAE 0.02458.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="figures/seed_4348/standard/beta_estimates.png" alt="Seed 4348 standard estimates" />
+      <figcaption><strong>Figure 11.</strong> Seed 4348, 70% reporting: NN MAE 0.01447; SIR MAE 0.01790.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="figures/seed_4348/reduced_reporting/beta_estimates.png" alt="Seed 4348 reduced estimates" />
+      <figcaption><strong>Figure 12.</strong> Seed 4348, 50% reporting: NN MAE 0.01533; SIR MAE 0.02424.</figcaption>
     </figure>
   </div>
 

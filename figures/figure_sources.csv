@@ -1,0 +1,9 @@
+seed,condition,reporting_probability,n_test_outbreaks,nn_mae,baseline_mae,mae_improvement_percent,folder
+4346,standard,0.7,750,0.01449,0.01783,18.7,docs/figures/seed_4346/standard
+4346,reduced_reporting,0.5,750,0.01561,0.02400,34.9,docs/figures/seed_4346/reduced_reporting
+4347,standard,0.7,750,0.01435,0.01778,19.3,docs/figures/seed_4347/standard
+4347,reduced_reporting,0.5,750,0.01576,0.02458,35.9,docs/figures/seed_4347/reduced_reporting
+4348,standard,0.7,750,0.01447,0.01790,19.2,docs/figures/seed_4348/standard
+4348,reduced_reporting,0.5,750,0.01533,0.02424,36.8,docs/figures/seed_4348/reduced_reporting
+average,standard,0.7,2250,0.01443,0.01784,19.1,docs/figures/average/standard
+average,reduced_reporting,0.5,2250,0.01557,0.02427,35.9,docs/figures/average/reduced_reporting

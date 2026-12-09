@@ -1,0 +1,505 @@
+% EpiLab final report -- CS3346A Group 28
+% IEEE conference format (IEEEtran class, US letter, two columns).
+% Compile with pdflatex twice (Overleaf, MiKTeX and MacTeX include IEEEtran).
+% Figures are read from the figures/ folder next to this file. Create them from the
+% workspace root with:  python -m visualization.make_final_figures
+%   figures/average/...      all three seeds combined (used in the main text)
+%   figures/seed_<seed>/...  each seed on its own (used in Appendix A)
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\newcommand{\perday}{day$^{-1}$}
+
+\begin{document}
+
+\title{EpiLab: Neural Network-Based Epidemic Transmission Estimation}
+
+\author{
+\IEEEauthorblockN{Alan Lu}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{Western University}\\
+London, Ontario, Canada}
+\and
+\IEEEauthorblockN{Jaden Bongco}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{Western University}\\
+London, Ontario, Canada}
+\and
+\IEEEauthorblockN{Hassan Dakhil}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{Western University}\\
+London, Ontario, Canada}
+\and
+\IEEEauthorblockN{Nicolas Soltys}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{Western University}\\
+London, Ontario, Canada}
+\and
+\IEEEauthorblockN{Kaining Zhang}
+\IEEEauthorblockA{\textit{Department of Computer Science}\\
+\textit{Western University}\\
+London, Ontario, Canada}
+}
+
+\maketitle
+
+\begin{abstract}
+When an epidemic occurs, not every infected person gets tested or reported, which
+makes the transmission rate $\beta$ hard to estimate. We tested whether a small neural
+network can recover $\beta$ from 21 days of 70\%-reported new infections more
+accurately than classical SIR least-squares fitting. Both methods were trained or
+calibrated on simulated outbreaks and scored on the same 750 held-out test outbreaks
+per seed, with settings frozen before the final seeds (4346--4348) were evaluated.
+The network's mean absolute error (MAE) was 0.01443~\perday{} against 0.01784 for the
+classical fit: 19.1\% lower, meeting the 10\% goal on all three seeds. With reports
+thinned to 50\% (both methods still assuming 70\%), the gap widened to 35.9\%. The
+network was also about 600 times faster once trained. The classical fit stayed
+slightly better for the slowest outbreaks ($\beta$ 0.08--0.15~\perday), and both
+methods struggled most with outbreaks of 20 or fewer reported cases. All results
+apply to simulated data only.
+\end{abstract}
+
+\begin{IEEEkeywords}
+epidemic modeling, SIR model, parameter estimation, neural networks, under-reporting
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------------
+\section{Problem and Scope}
+
+In an SIR (Susceptible--Infected--Recovered) model, $\beta$ sets how quickly infected
+people infect susceptible people, and the recovery rate $\gamma$ sets how quickly they
+recover. When only part of each day's new infections is reported, $\beta$ has to be
+inferred from incomplete counts. Our question was whether supervised learning on
+simulated outbreaks with known $\beta$ can do this better than fitting the SIR model
+directly.
+
+The minimum deliverable in our proposal was a reproducible simulator, a trained
+estimator and a comparison with classical SIR fitting. Symptoms, disease
+identification, diagnosis, real-time forecasting and policy recommendations were out
+of scope. The optional historical COVID-19 case study was not carried out.
+
+% ---------------------------------------------------------------------------
+\section{Simulation and Data}\label{sec:simdata}
+
+\subsection{Stochastic SIR Simulator}
+
+Each outbreak runs for 21 days in a population of $N = 100{,}000$, starting with 10
+infected, with $\gamma = 0.1$~\perday{} and $\beta$ fixed within the outbreak. Each
+day, using the counts at the start of the day,
+\begin{align}
+\text{new infections} &\sim \text{Binomial}\left(S,\ 1 - e^{-\beta I / N}\right),\\
+\text{recoveries} &\sim \text{Binomial}\left(I,\ 1 - e^{-\gamma}\right),
+\end{align}
+and each new infection is reported with probability 0.70. The model input is the 21
+daily \textbf{reported new infections}. The 1,600 seeded checks confirmed that the
+population is conserved, counts stay nonnegative, reports never exceed infections and
+each seed reproduces exactly (Fig.~\ref{fig:trajectories}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{sample_trajectories.png}
+\caption{Three simulated outbreaks at 70\% reporting: bars are new infections, dots
+reported cases, the dashed line the expected reports used by the classical fit.
+$\beta = 0.09$ (dies out), 0.25 and 0.42~\perday; each panel has its own scale.}
+\label{fig:trajectories}
+\end{figure*}
+
+\subsection{Dataset}\label{sec:data}
+
+Each run has 5,000 outbreaks with $\beta$ drawn uniformly from 0.08 to
+0.45~\perday, split at random into 3,500 training, 750 validation and 750 test
+outbreaks. Outbreaks with few or zero reports were kept. The checks passed on all six
+datasets (shape, integer counts, split sizes, unique IDs, $\beta$ range, save/load).
+Total reports are strongly skewed. The median outbreak has about 260 reports, and the
+largest has 11,176.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}rrcr@{}}
+\toprule
+Seed & \shortstack{Median\\total reports} & \shortstack{Low-case ($\le 20$):\\all / test} & All-zero\\
+\midrule
+4346 & 275 & 532 / 93 & 2\\
+4347 & 257 & 579 / 80 & 3\\
+4348 & 271 & 528 / 87 & 3\\
+\bottomrule
+\end{tabular}
+\caption{Final datasets. The test sets hold 260 low-case outbreaks out of 2,250
+(11.6\%).}
+\label{tab:data}
+\end{table}
+
+Low-case outbreaks are almost all slow ones: 94.4\% have $\beta$ between 0.080 and
+0.154, close to $\gamma = 0.1$, where an outbreak barely grows.
+
+% ---------------------------------------------------------------------------
+\section{Neural Network}
+
+The network has 21 inputs, 32 tanh hidden units and one linear output. Inputs are
+$\log(1 + x)$-transformed and standardized with training-set statistics only. It is
+trained by backpropagation with minibatch Adam on mean squared error, keeping the
+weights with the lowest validation error and stopping after 30 epochs without
+improvement. The output is unbounded, so out-of-range estimates were checked, not
+clipped.
+
+We compared nine learning-rate and batch-size combinations on seeds 3346--3348 using
+validation data only. The best (0.002, batch 32) improved validation MAE by about
+0.8\% over the starting setting, a small gain. An automated test confirms the test
+set played no part in tuning.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Setting & Value\\
+\midrule
+Architecture & 21 $\to$ 32 tanh $\to$ 1 linear\\
+Learning rate / batch size & 0.002 / 32\\
+Max.\ epochs / early-stop patience & 300 / 30\\
+Best epoch (epochs run): & \\
+\quad seed 4346 & 66 (96)\\
+\quad seed 4347 & 42 (72)\\
+\quad seed 4348 & 92 (122)\\
+\bottomrule
+\end{tabular}
+\caption{Final network settings, frozen before the confirmation run.}
+\label{tab:nn}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{average/training_loss.png}
+\caption{Training (blue) and validation (orange) error by epoch for the three seeds
+(one line style per seed). Dots mark the best validation epochs (42, 66 and 92),
+whose weights were kept; each run stopped 30 epochs later. No sign of serious
+overfitting.}
+\label{fig:loss}
+\end{figure}
+
+% ---------------------------------------------------------------------------
+\section{Classical SIR Fitting Baseline}
+
+For each outbreak the baseline finds the single $\beta$ whose predicted reports best
+match the 21 observed counts in the least-squares sense:
+\begin{equation}
+\hat\beta = \arg\min_{0.08 \le \beta \le 0.45} \sum_{t=1}^{21}
+\left(\mathbb{E}[\text{reports}_t \mid \beta] - \text{observed}_t\right)^2 .
+\end{equation}
+The predicted reports come from \texttt{expected\_reports} in the simulator: the same
+daily infection and recovery hazards and 70\% reporting, but with each random draw
+replaced by its expected value. The baseline is therefore given every true simulation
+setting except $\beta$ (population, initial conditions, $\gamma$, reporting rate and
+the $\beta$ range). It uses SciPy's bounded scalar minimizer and also checks both
+endpoints explicitly, which handles all-zero outbreaks (these return the lower bound,
+0.08). The smooth expected curve is a mean-field approximation: it describes an
+average outbreak, while a real stochastic outbreak can drift away from it through
+chance early events. We confirmed that on noiseless expected curves the fit recovers
+$\beta$ to within 0.000001~\perday.
+
+% ---------------------------------------------------------------------------
+\section{Evaluation Protocol}
+
+\begin{itemize}
+\item \textbf{Same test outbreaks.} Both methods are scored on the identical 750
+held-out test outbreaks per seed, so the comparison is paired.
+\item \textbf{Metrics.} The primary metric is MAE in $\beta$ (\perday). We also report
+root mean squared error (RMSE) and inference time per outbreak, measured as one warmed
+batch prediction divided by the number of test outbreaks (excluding training, imports
+and file input/output). The improvement is
+$100 \times (1 - \text{MAE}_\text{network} / \text{MAE}_\text{SIR fit})\,\%$.
+\item \textbf{Seeds.} Seeds 3346--3348 were used for the initial comparison and for
+tuning. Their test results had been seen before tuning, so they are reported as
+preliminary only. Seeds 4346--4348 and the final settings were written to the
+configuration before their test results were looked at; these confirmation runs are
+our final evidence. Across-seed spreads are population standard deviations.
+\item \textbf{Reporting mismatch (50\%).} Each held-out report is kept with probability
+$0.50/0.70$, so the same outbreaks end up 50\% reported. Neither method is retrained
+or recalibrated; both still assume 70\%. This measures sensitivity to a wrong
+reporting assumption, not performance after training for 50\% reporting.
+\item \textbf{Low-case outbreaks.} At most 20 total reported cases over the 21 days.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Results}
+
+\subsection{Main Comparison: the 10\% Goal Was Met}
+
+\begin{table*}[t]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+Reporting & Method & MAE (\perday) & RMSE (\perday) & ms per outbreak & MAE improvement\\
+\midrule
+70\% & Neural network & $\mathbf{0.01443 \pm 0.00006}$ & $\mathbf{0.01925 \pm 0.00019}$ & \textbf{0.0010} & \textbf{19.1\%}\\
+70\% & SIR fit & $0.01784 \pm 0.00005$ & $0.02338 \pm 0.00012$ & 0.627 & ---\\
+50\% & Neural network & $\mathbf{0.01557 \pm 0.00018}$ & $\mathbf{0.02096 \pm 0.00027}$ & \textbf{0.0014} & \textbf{35.9\%}\\
+50\% & SIR fit & $0.02427 \pm 0.00024$ & $0.03108 \pm 0.00027$ & 0.603 & ---\\
+\bottomrule
+\end{tabular*}
+\caption{Final results, mean $\pm$ population SD over seeds 4346--4348 (750 test
+outbreaks per seed). The improvement per seed was 18.7\%, 19.3\% and 19.2\% at 70\%
+reporting and 34.9\%, 35.9\% and 36.8\% at 50\%. Timings are from one computer and
+include large relative variation for the network (SD 0.0006~ms at 70\%).}
+\label{tab:main}
+\end{table*}
+
+At 70\% reporting the network's MAE was 19.1\% lower than the classical fit's
+(Table~\ref{tab:main}), and every seed cleared the 10\% goal. Each method's MAE varies
+by less than 0.00015~\perday{} across the three seeds, so the result is not down to
+one lucky split. The preliminary runs on seeds 3346--3348 pointed the same way (MAE
+0.01436 against 0.01800, 20.2\% lower) before any tuning. Figs.~\ref{fig:parity70}--\ref{fig:err50} pool
+all 2,250 test outbreaks from the three seeds (750 each). Because every seed has the
+same number of outbreaks, the pooled MAE equals the average of the three seeds' MAEs.
+Each seed's own plots are in Appendix~A.
+
+Figs.~\ref{fig:parity70} and~\ref{fig:parity50} show how close individual estimates
+are across the three seeds. The network's estimates (orange) cluster more tightly around the
+diagonal. The classical fit has two visible failure patterns: horizontal rows of
+estimates stuck at the range limits of 0.08 and 0.45~\perday, and, at 50\% reporting,
+a general shift below the diagonal.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{average/standard/beta_estimates.png}
+\caption{Estimated vs true $\beta$, seeds 4346--4348 combined, 70\% reporting (2,250
+test outbreaks). Blue: SIR fit (MAE 0.01784); orange: network (MAE 0.01443); dashed:
+perfect estimate.}
+\label{fig:parity70}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{average/reduced_reporting/beta_estimates.png}
+\caption{As Fig.~\ref{fig:parity70} at 50\% reporting, both methods still assuming
+70\%. SIR fit MAE 0.02427; network 0.01557.}
+\label{fig:parity50}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{average/standard/absolute_error.png}
+\caption{Absolute $\beta$ errors, seeds 4346--4348 combined, 70\% reporting (2,250
+test outbreaks). Blue: SIR fit; orange: network.}
+\label{fig:err70}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{average/reduced_reporting/absolute_error.png}
+\caption{As Fig.~\ref{fig:err70} at 50\% reporting. The SIR fit's errors spread
+further right; the network's barely change.}
+\label{fig:err50}
+\end{figure}
+
+\subsection{Sensitivity to Under-Reporting}
+
+Under-reporting makes an outbreak look slower than it is, so a method that still
+assumes 70\% reporting should underestimate $\beta$. Pooled over all three seeds, the
+classical fit's mean signed error moved from $-0.0040$~\perday{} at 70\% to $-0.0210$
+at 50\%, a clear systematic underestimate (Fig.~\ref{fig:parity50}). The network moved
+from $+0.0016$ to $-0.0063$, so it was affected much less, which is why its advantage
+grew from 19.1\% to 35.9\%. A plausible explanation is that the network relies partly
+on the \emph{shape} of the 21-day curve (how fast counts grow), which thinning
+preserves, while the least-squares fit matches the \emph{size} of the counts, which
+thinning lowers. We did not test this explanation directly.
+
+\subsection{Where the Classical Fit Does Better}
+
+The network wins on average, not on every outbreak. Pooled over the three seeds, the
+classical fit was closer to the true $\beta$ on 40.8\% of the 2,250 paired test
+outbreaks at 70\% reporting and on 27.6\% at 50\%. Splitting by true $\beta$
+(Table~\ref{tab:beta}) shows where.
+
+\begin{table*}[t]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+True $\beta$ (\perday) & $n$ & Network MAE & SIR fit MAE & Network improvement & SIR fit closer\\
+\midrule
+0.08--0.15 & 459 & 0.0177 & 0.0168 & $-5.9$\% & 53.4\%\\
+0.15--0.22 & 401 & 0.0202 & 0.0208 & 2.9\% & 48.6\%\\
+0.22--0.30 & 511 & 0.0154 & 0.0186 & 17.5\% & 42.3\%\\
+0.30--0.37 & 408 & 0.0106 & 0.0160 & 33.6\% & 35.3\%\\
+0.37--0.45 & 471 & 0.0086 & 0.0171 & 49.8\% & 24.8\%\\
+\bottomrule
+\end{tabular*}
+\caption{Error by true $\beta$ at 70\% reporting, pooled over seeds 4346--4348.
+``SIR fit closer'' is the share of outbreaks in that range where the classical
+estimate was nearer the truth.}
+\label{tab:beta}
+\end{table*}
+
+For the slowest outbreaks the classical fit was slightly better (in
+Fig.~\ref{fig:parity70} the orange points sit above the diagonal at the far left), and
+the network's advantage grows steadily with $\beta$. In that lowest range the network
+overestimated $\beta$ by 0.012~\perday{} on average, and none of its 2,250 estimates
+at 70\% reporting was below 0.092~\perday{} even though true values went down to 0.08.
+A likely cause is that slow outbreaks produce few reports and look much alike, so a
+network trained to minimize squared error pulls its estimates toward the middle of the
+range. At 50\% reporting the network was better in every $\beta$ range, partly because
+the general underestimate cancels this upward pull for slow outbreaks.
+
+\subsection{Low-Case Outbreaks}
+
+\begin{table*}[t]
+\centering
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llrrr@{}}
+\toprule
+Reporting & Group & $n$ (pooled) & Network MAE & SIR fit MAE\\
+\midrule
+70\% & Low-case ($\le 20$ reports) & 260 & 0.01805 & 0.02000\\
+70\% & Other outbreaks & 1,990 & 0.01396 & 0.01755\\
+50\% & Low-case ($\le 20$ reports) & 380 & 0.01876 & 0.02607\\
+50\% & Other outbreaks & 1,870 & 0.01492 & 0.02390\\
+\bottomrule
+\end{tabular*}
+\caption{Error by outbreak size, mean of per-seed MAE over seeds 4346--4348. More
+outbreaks fall below the threshold at 50\% reporting because the same outbreaks
+produce fewer reports.}
+\label{tab:size}
+\end{table*}
+
+Both methods were least accurate on low-case outbreaks (Table~\ref{tab:size}): at 70\%
+reporting the network's error was 29\% higher there than on other outbreaks. The
+network kept an edge in this group (about 10\% lower MAE at 70\% and 28\% at 50\%),
+but a smaller one than elsewhere. Because low-case outbreaks are mostly slow outbreaks
+(Section~\ref{sec:data}), this comparison cannot separate ``few reports'' from
+``$\beta$ close to $\gamma$''; Tables~\ref{tab:beta} and~\ref{tab:size} show the same
+weakness from two angles.
+
+\subsection{Implausible Estimates}
+
+None of the network's 4,500 confirmation estimates (both reporting levels) fell
+outside the simulated range of 0.08--0.45~\perday, although its output is unbounded;
+the range observed was 0.091--0.450. The classical fit cannot leave the range, but it
+can get stuck on its edges (the flat rows of blue points at 0.08 and 0.45 in
+Figs.~\ref{fig:parity70} and~\ref{fig:parity50}): 136 of its 2,250 estimates at 70\%
+reporting sat exactly on a bound (90 at 0.08 and 46 at 0.45), and 168 at 50\% (160 at
+0.08). All 90 lower-bound cases at 70\% were low-case outbreaks. The largest single
+network error was 0.109~\perday, for a seed 4346 outbreak with true $\beta = 0.231$ and
+only 12 reported cases; the classical fit missed the same outbreak by 0.147. In the
+preliminary runs one network estimate slightly exceeded the upper bound (0.455), so
+out-of-range output remains possible.
+
+\subsection{Speed}
+
+Once trained, the network estimated $\beta$ in about 0.001~ms per outbreak, against
+about 0.6~ms for the classical fit, which has to run an optimization for every
+outbreak. These are warmed batch averages on one computer and exclude training time
+(the network must be trained once, which the classical fit does not need).
+
+% ---------------------------------------------------------------------------
+\section{Discussion and Limitations}
+
+Within the simulator, the network estimated $\beta$ more accurately than least-squares
+SIR fitting, met the 10\% goal on every final seed and was far less sensitive to a
+wrong reporting rate. Several limits bound these results:
+\begin{itemize}
+\item \textbf{Simulated data only.} $\beta$ is known only because the outbreaks are
+simulated. Training and test outbreaks share the same population, initial conditions,
+$\gamma$ and $\beta$ range, and the classical fit is given these true values.
+\item \textbf{Simplified epidemics and reporting.} People mix uniformly, $\beta$ is
+constant and reports are independent, same-day and at a fixed rate. Real case data
+have delays, weekday effects and changing testing.
+\item \textbf{Hard cases.} Slow, low-case outbreaks carry little information about
+$\beta$; both methods do worst there.
+\item \textbf{Method choices.} The baseline matches an average (mean-field) outbreak
+rather than fitting the stochastic model's likelihood, and the network's output is
+unbounded.
+\item \textbf{Limited repetition.} Spreads come from three seeds and are not
+confidence intervals; timings come from one computer.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+On three fresh, pre-registered seeds, the neural network estimated the daily
+transmission rate from 21 days of 70\%-reported cases with an MAE of 0.01443~\perday,
+19.1\% lower than classical SIR least-squares fitting, meeting our 10\% goal on every
+seed. It was more robust when reporting fell to 50\% (35.9\% lower MAE) and far faster
+once trained. The classical fit remained competitive for slow, low-case outbreaks,
+where there is little information to estimate $\beta$ from. Testing on outbreaks
+generated under different assumptions, adding uncertainty estimates and trying the
+optional real COVID-19 data are the natural next steps.
+
+% ---------------------------------------------------------------------------
+\section*{Contributions}
+
+\begin{itemize}
+\item \textbf{Alan Lu (neural network and integration):} reviewed and validated the
+network; added validation-only tuning (\texttt{tune.py}) and two tests; ran the
+preliminary, tuning and confirmation experiments; froze the final configuration; wrote
+the experiment runner integration, the network report and the work log.
+\item \textbf{Jaden Bongco (simulation):} reviewed the simulator equations and daily
+update order; ran 1,600 seeded invariant checks; produced the example outbreaks and
+Fig.~\ref{fig:trajectories}; resolved a low-case count discrepancy; wrote the
+simulation section and review.
+\item \textbf{Hassan Dakhil (dataset):} generated and checked all six project
+datasets; wrote the dataset check script; summarized coverage and low-case outbreaks;
+traced a count difference to the NumPy version and added CSV fingerprints; wrote the
+data section.
+\item \textbf{Nicolas Soltys (visualization and documentation):} reviewed the plotting
+code that the runner uses for every figure and added \texttt{make\_final\_figures.py}
+to redraw them; selected figures and wrote captions; assembled this report and the
+reproducibility documentation.
+\item \textbf{Kaining Zhang (classical baseline):} coordinated the SIR least-squares
+baseline.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\appendices
+\section{Figures for Individual Seeds}
+
+The main text combines the three seeds. The experiment runner also saves the same
+plots for each seed (750 test outbreaks per condition); they show the same patterns.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4346/standard/beta_estimates.png}
+\caption{Seed 4346, 70\% reporting. SIR fit MAE 0.01783; network 0.01449.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4346/reduced_reporting/beta_estimates.png}
+\caption{Seed 4346, 50\% reporting (both methods still assuming 70\%). SIR fit MAE 0.02400; network 0.01561.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4347/standard/beta_estimates.png}
+\caption{Seed 4347, 70\% reporting. SIR fit MAE 0.01778; network 0.01435.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4347/reduced_reporting/beta_estimates.png}
+\caption{Seed 4347, 50\% reporting (both methods still assuming 70\%). SIR fit MAE 0.02458; network 0.01576.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4348/standard/beta_estimates.png}
+\caption{Seed 4348, 70\% reporting. SIR fit MAE 0.01790; network 0.01447.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{seed_4348/reduced_reporting/beta_estimates.png}
+\caption{Seed 4348, 50\% reporting (both methods still assuming 70\%). SIR fit MAE 0.02424; network 0.01533.}
+\end{figure}
+
+The per-seed absolute-error histograms are saved alongside these
+(\texttt{absolute\_error.png}) and show the same pattern as Figs.~\ref{fig:err70}
+and~\ref{fig:err50}.
+
+\end{document}

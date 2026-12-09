@@ -285,6 +285,15 @@ th {
   max-height: 3.25in;
 }
 
+.main-results-grid .figure {
+  margin-bottom: 0.08in;
+  margin-top: 0.04in;
+}
+
+.main-results-grid .figure img {
+  max-width: 90%;
+}
+
 .equation {
   background: #f7f8f6;
   border: 1px solid var(--line);

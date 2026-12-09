@@ -101,7 +101,7 @@ not invalidate an otherwise identical CSV.
 ```powershell
 .\venv\Scripts\python.exe -m visualization.make_final_figures `
   --run neural_network/artifacts/alan_candidate_final `
-  --out report_figures
+  --out docs/figures
 
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File docs/build_report.ps1 `
