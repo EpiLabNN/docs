@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EpiLab: Neural Network-Based Epidemic Transmission Estimation</title>
+  <link rel="stylesheet" href="report.css" />
+</head>
+<body>
+<main>
+  <section class="title-page">
+    <div class="title-rule"></div>
+    <div class="kicker">CS3346A · Group 28 · Final Report</div>
+    <h1>EpiLab: Neural Network-Based Epidemic Transmission Estimation</h1>
+    <p class="subtitle">Recovering a hidden daily transmission parameter from 21 days of incompletely reported epidemic observations.</p>
+    <div class="authors">
+      <strong>Alan Lu · Jaden Bongco · Hassan Dakhil · Nicolas Soltys · Kaining Zhang</strong><br />
+      December 2026
+    </div>
+
+    <div class="result-band">
+      <div class="result-card"><span>Standard reporting</span><strong>19.1%</strong>lower MAE than SIR fitting</div>
+      <div class="result-card"><span>Reporting mismatch</span><strong>35.9%</strong>lower MAE at 50% reporting</div>
+      <div class="result-card"><span>Verification</span><strong>12/12</strong>shared checks passed</div>
+    </div>
+  </section>
+
+  <section class="abstract">
+    <h2>Abstract</h2>
+    <p>Reported case counts miss infections, making the epidemic transmission parameter β difficult to identify. We tested whether a compact feedforward neural network could estimate β from 21 days of partially reported new infections more accurately than classical least-squares fitting of a Susceptible–Infected–Recovered (SIR) model. For each confirmation seed, 5,000 synthetic outbreaks were split into 3,500 training, 750 validation, and 750 untouched test outbreaks. Hyperparameters were selected on separate tuning seeds before confirmation seeds 4346–4348 were evaluated.</p>
+    <p>The network achieved mean β MAE 0.01443 per day versus 0.01784 for SIR fitting, a 19.1% reduction that exceeded the project’s 10% goal on every confirmation seed. When reports were thinned from 70% to 50% while both estimators retained 70% calibration, the reduction was 35.9%. The network was also roughly 600 times faster after training. The classical method remained slightly better for the slowest outbreaks, and both methods degraded when an outbreak contained at most 20 reports. These findings concern recovery inside a controlled simulator and do not establish clinical or real-world forecasting validity.</p>
+    <p class="small"><strong>Keywords:</strong> SIR model, parameter estimation, neural network, under-reporting, synthetic data, reproducible evaluation.</p>
+  </section>
+
+  <h2>Contents</h2>
+  <ol class="toc">
+    <li>Introduction</li>
+    <li>Background and Related Work</li>
+    <li>Simulation and Dataset</li>
+    <li>Methodology and Implementation</li>
+    <li>Evaluation Protocol</li>
+    <li>Results and Analysis</li>
+    <li>Discussion and Limitations</li>
+    <li>Conclusion and Future Work</li>
+    <li>Changes from the Proposal</li>
+    <li>Individual Contributions and Professionalism</li>
+    <li>References</li>
+    <li>Reproducibility Appendix</li>
+  </ol>
+
+  <h2>1. Introduction</h2>
+  <p>The transmission parameter β determines how quickly infection spreads in an SIR model. Public-health observations, however, represent only a fraction of infections and are affected by stochastic outbreak dynamics. Estimating β from a short sequence of incomplete daily reports is therefore an inverse problem: many latent outbreaks can produce similar observations, especially when case counts are low.</p>
+  <p>This project asks whether supervised learning on synthetic outbreaks with known β can improve that estimate. Our primary goal was to build a reproducible simulator, train a small neural estimator, compare it fairly with a classical SIR least-squares baseline, and measure whether the neural estimator reduced held-out MAE by at least 10%. We also tested reporting mismatch, low-case outbreaks, implausible predictions, speed, and cases in which the classical method remained preferable.</p>
+  <p>The report first situates the work among compartmental modeling and scientific machine learning. Sections 3–5 define the simulator, dataset, estimators, and test isolation. Section 6 presents confirmation results and failure analysis. Sections 7–10 bound the claims, state future work, record decisions, and identify individual contributions. The appendix provides exact commands, versions, seeds, and artifact locations.</p>
+
+  <h2>2. Background and Related Work</h2>
+  <h3>2.1 Compartmental epidemic models</h3>
+  <p>Kermack and McKendrick’s epidemic theory established the susceptible–infected–recovered framework and the threshold behavior that follows from transmission and removal rates <a href="https://doi.org/10.1098/rspa.1927.0118">[1]</a>. Modern SIR inference often fits model-generated trajectories to observed incidence. This provides interpretable parameters, but the estimate is only as reliable as the observation model and deterministic approximation.</p>
+  <p>King et al. showed that fitting deterministic epidemic models without representing process and measurement noise can produce substantial parameter and forecast errors, motivating explicit stochastic simulation and careful observation models <a href="https://doi.org/10.1098/rspb.2015.0347">[2]</a>. Our baseline deliberately remains a simple deterministic mean-field comparator, while the data generator is stochastic. This difference is both a useful benchmark and a known limitation.</p>
+
+  <h3>2.2 Incomplete reporting</h3>
+  <p>Under-ascertainment is not a cosmetic data issue: undocumented infections can materially change inferred transmission dynamics. Li et al. jointly modeled reported and undocumented SARS-CoV-2 infections and found that undocumented transmission played a major role in early spread <a href="https://doi.org/10.1126/science.abb3221">[3]</a>. Our study addresses a narrower synthetic question. Each new infection is independently reported with a known probability during training, then the held-out reports are thinned to test a controlled reporting-assumption mismatch.</p>
+
+  <h3>2.3 Neural inverse modeling</h3>
+  <p>Neural networks are increasingly used to infer latent quantities in dynamical systems. Physics-informed neural networks combine data with differential-equation constraints for forward and inverse problems <a href="https://doi.org/10.1016/j.jcp.2018.10.045">[4]</a>. Hybrid epidemic work has similarly augmented an SIR-family model with a learned component to infer time-varying quarantine effects from reported COVID-19 data <a href="https://doi.org/10.1016/j.patter.2020.100145">[5]</a>. Those approaches embed governing equations into training or model an unknown mechanism.</p>
+  <p>EpiLab instead uses a simpler simulation-based estimator: a 21–32–1 feedforward network learns the direct mapping from partially reported counts to a single constant β. It is not a physics-informed network, and it does not forecast a real epidemic. Adam provides the minibatch optimizer used to fit its weights <a href="https://doi.org/10.48550/arXiv.1412.6980">[6]</a>. The study’s contribution is the controlled paired comparison: the learned inverse map and the classical fit see the same held-out outbreaks, settings are selected without confirmation-test access, and failure subgroups are reported rather than hidden.</p>
+
+  <h2>3. Simulation and Dataset</h2>
+  <h3>3.1 Stochastic SIR simulator</h3>
+  <p>Each outbreak runs for 21 days in a population of N = 100,000, beginning with 10 infected and no recovered people. The recovery rate is γ = 0.1 per day, and β remains constant within an outbreak. At the start of each day, infections and recoveries are drawn before compartments update:</p>
+  <div class="equation">new infections ~ Binomial(S, 1 − exp(−βI/N)) &nbsp;&nbsp; and &nbsp;&nbsp; recoveries ~ Binomial(I, 1 − exp(−γ)).</div>
+  <p>Each new infection is reported independently with probability 0.70. The model input is the resulting vector of 21 daily reported new-infection counts. Jaden’s 1,600 seeded checks verified conservation, nonnegative counts, reporting bounds, deterministic replay by seed, and zero-transmission edge cases.</p>
+
+  <figure class="figure compact">
+    <img src="../simulator/sample_trajectories.png" alt="Three simulated epidemic trajectories" />
+    <figcaption><strong>Figure 1.</strong> Three simulated outbreaks at 70% reporting. Bars are new infections, dots are reported cases, and dashed curves are the expected reports used by the classical fit. The β = 0.09 example dies out early; each panel uses its own scale.</figcaption>
+  </figure>
+
+  <h3>3.2 Dataset generation and quality</h3>
+  <p>For every seed, β is drawn uniformly from [0.08, 0.45) and 5,000 independent outbreaks are generated. A fixed seeded permutation assigns 70% to training, 15% to validation, and 15% to testing. Low-case and all-zero observations are retained. Hassan’s checks verified six datasets: tuning/preliminary seeds 3346–3348 and confirmation seeds 4346–4348.</p>
+
+  <table>
+    <caption>Table 1. Confirmation dataset quality; low-case means at most 20 total reports.</caption>
+    <thead><tr><th>Seed</th><th class="num">Median reports</th><th class="num">Low-case, all / test</th><th class="num">All-zero</th><th class="num">Split</th></tr></thead>
+    <tbody>
+      <tr><td>4346</td><td class="num">275</td><td class="num">532 / 93</td><td class="num">2</td><td class="num">3500 / 750 / 750</td></tr>
+      <tr><td>4347</td><td class="num">257</td><td class="num">579 / 80</td><td class="num">3</td><td class="num">3500 / 750 / 750</td></tr>
+      <tr><td>4348</td><td class="num">271</td><td class="num">528 / 87</td><td class="num">3</td><td class="num">3500 / 750 / 750</td></tr>
+    </tbody>
+  </table>
+  <p>Across confirmation seeds, 94.4% of low-case outbreaks have β between 0.080 and 0.154, close to γ = 0.1, where outbreaks barely grow. The low-case analysis therefore cannot fully separate “few observations” from “β near the epidemic threshold.” CSV fingerprints, rather than metadata alone, are used to confirm exact datasets because NumPy versions can produce different binomial streams for the same seed.</p>
+
+  <h2>4. Methodology and Implementation</h2>
+  <h3>4.1 Neural estimator</h3>
+  <p>The estimator has 21 inputs, one hidden layer of 32 tanh units, and one linear β output. Inputs are transformed with log(1 + x), then standardized using training-set statistics only. Targets are also standardized from training data only. Backpropagation minimizes mean squared error with minibatch Adam. Early stopping retains the lowest-validation-loss weights and stops after 30 epochs without improvement. The output remains unbounded so implausible values can be measured rather than hidden by clipping.</p>
+
+  <table>
+    <caption>Table 2. Validation-selected network configuration, frozen before confirmation.</caption>
+    <tbody>
+      <tr><th>Architecture</th><td>21 → 32 tanh → 1 linear</td><th>Learning rate</th><td>0.002</td></tr>
+      <tr><th>Batch size</th><td>32</td><th>Maximum epochs</th><td>300</td></tr>
+      <tr><th>Patience</th><td>30</td><th>Loss</th><td>Mean squared error</td></tr>
+      <tr><th>Best epochs</th><td colspan="3">66, 42, and 92 for confirmation seeds 4346, 4347, and 4348</td></tr>
+    </tbody>
+  </table>
+
+  <p>Nine learning-rate and batch-size combinations were ranked by mean validation MAE over seeds 3346–3348. The selected setting improved validation MAE by about 0.8% over the starting configuration. The tuning code receives no test features or labels; an automated test enforces that boundary.</p>
+
+  <figure class="figure compact">
+    <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/training_loss.png" alt="Training and validation loss for seed 4346" />
+    <figcaption><strong>Figure 2.</strong> Seed 4346 training and validation MSE. Epoch 66 had the lowest validation loss; training stopped at epoch 96 and restored that checkpoint.</figcaption>
+  </figure>
+
+  <h3>4.2 Classical SIR least-squares baseline</h3>
+  <p>The baseline searches β ∈ [0.08, 0.45] for the expected 21-day reported-incidence curve that minimizes squared error against the observations:</p>
+  <div class="equation">β̂ = arg min<sub>0.08≤β≤0.45</sub> Σ<sub>t=1..21</sub> (E[reports<sub>t</sub> | β] − observed<sub>t</sub>)².</div>
+  <p>It receives the true population, initial conditions, γ, reporting assumption, and β bounds. SciPy’s bounded scalar minimizer is supplemented by explicit endpoint checks. This handles all-zero reports but constrains estimates to the known simulated range. Replacing random flows with expectations makes the comparator interpretable and strong under matched assumptions, though it is not a likelihood fit to the stochastic process.</p>
+
+  <h3>4.3 Implementation and artifacts</h3>
+  <p>The project is implemented in Python with NumPy, SciPy, and Matplotlib. Each component lives in a separate repository with a small public interface. The integration runner generates datasets, trains and saves models, evaluates both methods, writes per-outbreak predictions and aggregate JSON, and produces figures. Model files include preprocessing statistics so inference reproduces training-time transformations.</p>
+
+  <h2>5. Evaluation Protocol</h2>
+  <ul>
+    <li><strong>Paired test sets:</strong> both methods receive the same 750 untouched outbreaks per seed.</li>
+    <li><strong>Primary metric:</strong> MAE in β per day; RMSE and warmed batch inference time are secondary.</li>
+    <li><strong>Seed isolation:</strong> 3346–3348 are preliminary/tuning seeds. Final settings and seeds 4346–4348 were recorded before confirmation test metrics were inspected.</li>
+    <li><strong>Reporting mismatch:</strong> each held-out report is retained with probability 0.50/0.70. Neither estimator is retrained or recalibrated; both still assume 70% reporting.</li>
+    <li><strong>Low-case subgroup:</strong> at most 20 reported cases over 21 days.</li>
+    <li><strong>Across-seed spread:</strong> population standard deviation over three confirmation seeds.</li>
+  </ul>
+  <p>The tentative goal was at least 10% lower network MAE than the classical fit. Improvement is calculated as 100 × (1 − MAE<sub>NN</sub>/MAE<sub>SIR</sub>)%. Timing excludes training, imports, model loading, and file input/output.</p>
+
+  <h2>6. Results and Analysis</h2>
+  <h3>6.1 Primary comparison</h3>
+  <table>
+    <caption>Table 3. Confirmation results, mean ± population SD across seeds 4346–4348.</caption>
+    <thead><tr><th>Reporting</th><th>Method</th><th class="num">MAE / day</th><th class="num">RMSE / day</th><th class="num">ms / outbreak</th><th class="num">NN improvement</th></tr></thead>
+    <tbody>
+      <tr><td>70%</td><td>Neural network</td><td class="num"><strong>0.01443 ± 0.00006</strong></td><td class="num">0.01925 ± 0.00019</td><td class="num">0.0010</td><td class="num"><span class="pill">19.1%</span></td></tr>
+      <tr><td>70%</td><td>SIR fit</td><td class="num">0.01784 ± 0.00005</td><td class="num">0.02338 ± 0.00012</td><td class="num">0.627</td><td class="num">—</td></tr>
+      <tr><td>50%</td><td>Neural network</td><td class="num"><strong>0.01557 ± 0.00018</strong></td><td class="num">0.02096 ± 0.00027</td><td class="num">0.0014</td><td class="num"><span class="pill">35.9%</span></td></tr>
+      <tr><td>50%</td><td>SIR fit</td><td class="num">0.02427 ± 0.00024</td><td class="num">0.03108 ± 0.00027</td><td class="num">0.603</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
+  <p>At standard reporting, the network reduced MAE by 18.7%, 19.3%, and 19.2% on the three seeds; all cleared the 10% goal. Across-seed variation was small. Preliminary seeds showed the same direction before tuning (0.01436 versus 0.01800 MAE), reducing concern that the result was created by hyperparameter search.</p>
+
+  <div class="figure-grid">
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/beta_estimates.png" alt="Standard reporting beta estimates" />
+      <figcaption><strong>Figure 3.</strong> Seed 4346 at 70% reporting. Network MAE 0.01449; SIR MAE 0.01783.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/reduced_reporting/beta_estimates.png" alt="Reduced reporting beta estimates" />
+      <figcaption><strong>Figure 4.</strong> The same seed at 50% reporting while both estimators retain 70% calibration.</figcaption>
+    </figure>
+  </div>
+
+  <h3>6.2 Reporting mismatch</h3>
+  <p>Thinning reports makes an outbreak look slower. Pooled over all seeds, the classical fit’s signed error shifted from −0.0040 at 70% to −0.0210 per day at 50%, while the network shifted from +0.0016 to −0.0063. A plausible explanation is that thinning preserves much of the curve’s growth shape while reducing its scale: the learned estimator can use both, whereas least squares strongly tracks count magnitude. This explanation was not experimentally isolated and is presented as a hypothesis.</p>
+
+  <div class="figure-grid">
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/standard/absolute_error.png" alt="Standard reporting absolute error" />
+      <figcaption><strong>Figure 5.</strong> Absolute β errors at 70% reporting.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4346/figures/reduced_reporting/absolute_error.png" alt="Reduced reporting absolute error" />
+      <figcaption><strong>Figure 6.</strong> At 50% reporting, the classical error distribution spreads further right.</figcaption>
+    </figure>
+  </div>
+
+  <h3>6.3 Where the classical fit is better</h3>
+  <table>
+    <caption>Table 4. Standard-reporting error by true β, pooled over 2,250 confirmation outbreaks.</caption>
+    <thead><tr><th>True β / day</th><th class="num">n</th><th class="num">NN MAE</th><th class="num">SIR MAE</th><th class="num">NN improvement</th><th class="num">SIR closer</th></tr></thead>
+    <tbody>
+      <tr><td>0.08–0.15</td><td class="num">459</td><td class="num">0.0177</td><td class="num"><strong>0.0168</strong></td><td class="num">−5.9%</td><td class="num">53.4%</td></tr>
+      <tr><td>0.15–0.22</td><td class="num">401</td><td class="num">0.0202</td><td class="num">0.0208</td><td class="num">2.9%</td><td class="num">48.6%</td></tr>
+      <tr><td>0.22–0.30</td><td class="num">511</td><td class="num">0.0154</td><td class="num">0.0186</td><td class="num">17.5%</td><td class="num">42.3%</td></tr>
+      <tr><td>0.30–0.37</td><td class="num">408</td><td class="num">0.0106</td><td class="num">0.0160</td><td class="num">33.6%</td><td class="num">35.3%</td></tr>
+      <tr><td>0.37–0.45</td><td class="num">471</td><td class="num">0.0086</td><td class="num">0.0171</td><td class="num">49.8%</td><td class="num">24.8%</td></tr>
+    </tbody>
+  </table>
+  <p>The network wins on average, not on every outbreak. The classical fit is slightly better in the slowest range, where short, low-count curves are weakly identifiable. The network’s squared-error objective pulls these ambiguous examples toward the center of the training distribution. At 50% reporting, the network is better in every β bin because the downward reporting bias partly cancels its upward pull on slow outbreaks.</p>
+
+  <h3>6.4 Low-case outbreaks, output range, and speed</h3>
+  <table>
+    <caption>Table 5. Mean per-seed MAE by observed outbreak size.</caption>
+    <thead><tr><th>Reporting</th><th>Group</th><th class="num">Pooled n</th><th class="num">NN MAE</th><th class="num">SIR MAE</th></tr></thead>
+    <tbody>
+      <tr><td>70%</td><td>≤20 reports</td><td class="num">260</td><td class="num">0.01805</td><td class="num">0.02000</td></tr>
+      <tr><td>70%</td><td>Other</td><td class="num">1,990</td><td class="num">0.01396</td><td class="num">0.01755</td></tr>
+      <tr><td>50%</td><td>≤20 reports</td><td class="num">380</td><td class="num">0.01876</td><td class="num">0.02607</td></tr>
+      <tr><td>50%</td><td>Other</td><td class="num">1,870</td><td class="num">0.01492</td><td class="num">0.02390</td></tr>
+    </tbody>
+  </table>
+  <p>At 70% reporting, network error is 29% higher for low-case outbreaks than for the rest, though it still retains an approximately 10% edge over SIR fitting in that subgroup. None of the network’s 4,500 confirmation estimates leaves [0.08, 0.45], but one preliminary estimate did, so unbounded output remains a genuine design limitation. Once trained, the network averages roughly 0.001 ms per outbreak versus 0.6 ms for per-outbreak optimization—about 600× faster under the recorded batch timing protocol.</p>
+
+  <h2>7. Discussion and Limitations</h2>
+  <div class="two-column">
+    <div><h3>Simulated labels</h3><p>Ground-truth β exists only because data are simulated. The study measures recovery inside the simulator, not accuracy on surveillance data.</p></div>
+    <div><h3>Matched assumptions</h3><p>Training and testing share the same population, initial conditions, γ, and β distribution. Only reporting is deliberately mismatched.</p></div>
+    <div><h3>Observation model</h3><p>Reporting is independent, same-day, and constant. Delays, weekly effects, changing testing, and correlated missingness are absent.</p></div>
+    <div><h3>Disease model</h3><p>Mixing is uniform, recovered people remain immune, and β is constant for 21 days. Real transmission violates these simplifications.</p></div>
+    <div><h3>Low information</h3><p>Slow and low-case outbreaks admit many plausible β values. This is the main shared failure mode and a target for uncertainty estimates.</p></div>
+    <div><h3>Baseline strength</h3><p>The comparator is interpretable but mean-field. A stochastic likelihood or Bayesian state-space fit could be stronger.</p></div>
+    <div><h3>Few seeds</h3><p>Three confirmation seeds show stability but do not provide formal confidence intervals, and splits are not stratified by β.</p></div>
+    <div><h3>Version sensitivity</h3><p>The same seed produced 554 versus 557 low-case examples under different NumPy versions. CSV fingerprints and versions are therefore part of the evidence.</p></div>
+    <div><h3>Uncertainty</h3><p>Both methods return point estimates. Neither reports calibrated intervals or warns when the observation is weakly identifiable.</p></div>
+    <div><h3>Timing scope</h3><p>Timing is from one computer, excludes setup and training, and should not be interpreted as end-to-end deployment latency.</p></div>
+  </div>
+
+  <h2>8. Conclusion and Future Work</h2>
+  <p>On three fresh confirmation seeds, a compact 21–32–1 network estimated β from 21 days of 70%-reported synthetic cases with MAE 0.01443 per day, 19.1% lower than classical SIR least-squares fitting. It cleared the 10% goal on every seed, remained more robust under a 50% reporting mismatch, and was far faster after training. The classical fit remained competitive for slow, low-case outbreaks, where the observation contains little information.</p>
+  <p>The highest-value next steps are to predict uncertainty rather than only a point estimate; train and test across changing population, γ, initial conditions, and time-varying reporting; compare against stochastic likelihood or Bayesian baselines; stratify confirmation sets; and evaluate cautiously on real data where β is not directly observed. A physics-informed or hybrid estimator could incorporate SIR structure while retaining a learned observation map. These extensions require new model work and are outside the verified deliverable reported here.</p>
+
+  <h2>9. Changes from the Proposal</h2>
+  <table>
+    <thead><tr><th>Decision</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Learning rate 0.001 → 0.002; batch 64 → 32</td><td>Best mean validation MAE among nine candidates; confirmation tests were not used.</td></tr>
+      <tr><td>Fresh confirmation seeds 4346–4348</td><td>Preliminary test results for 3346–3348 had been viewed before tuning.</td></tr>
+      <tr><td>50% condition by paired thinning, no retraining</td><td>Isolates reporting-assumption mismatch on identical underlying outbreaks.</td></tr>
+      <tr><td>Population SD across seeds</td><td>Recorded convention for a small fixed seed set.</td></tr>
+      <tr><td>CSV fingerprints and package versions</td><td>Metadata and seed alone did not ensure byte-identical data across NumPy versions.</td></tr>
+      <tr><td>Historical COVID-19 case study omitted</td><td>Optional and outside the minimum deliverable; real observations have no known β labels.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>10. Individual Contributions and Professionalism</h2>
+  <p>Repository history, component handoffs, and saved artifacts support the statements below. Coordination roles are not treated as proof of work. Each member must confirm their entry before submission; the maintained sign-off record is <code>CONTRIBUTIONS.md</code>.</p>
+  <ul>
+    <li><strong>Alan Lu — neural network and integration:</strong> validated the network; added validation-only tuning and leakage checks; froze settings and confirmation seeds; ran preliminary, tuning, and confirmation experiments; packaged the runner, requirements, tests, configurations, models, and result artifacts; maintained the integration branches.</li>
+    <li><strong>Jaden Bongco — simulation:</strong> reviewed SIR equations and update order; ran 1,600 seeded invariant checks; produced reproducible trajectories and Figure 1; investigated the NumPy-dependent low-case discrepancy; wrote the simulation review and report section.</li>
+    <li><strong>Hassan Dakhil — dataset:</strong> built the dataset-check script; validated all six datasets, splits, identifiers, ranges, round trips, and low-case coverage; normalized CSV fingerprinting across line endings; wrote the dataset summary and report section.</li>
+    <li><strong>Nicolas Soltys — visualization and documentation:</strong> added reproducible final-figure generation; selected and captioned results; assembled the initial report PDF, decision record, and reproducibility material.</li>
+    <li><strong>Kaining Zhang — classical baseline coordinator:</strong> assigned ownership of the SIR least-squares baseline in the proposal. The integrated team verified its interface, endpoint behavior, expected-curve recovery, and result comparisons. A personal statement describing Kaining’s actual review, analysis, or implementation work is still required; this report does not invent one.</li>
+  </ul>
+  <p class="callout warning"><strong>Academic integrity.</strong> Reported values are traceable to committed JSON/CSV artifacts and regenerated figures. External methods are cited below. No claim of real-world clinical validity is made. Each member remains responsible for verifying their contribution statement and complying with course rules on tool assistance and attribution.</p>
+
+  <h2>11. References</h2>
+  <ol class="references">
+    <li>W. O. Kermack and A. G. McKendrick, “A Contribution to the Mathematical Theory of Epidemics,” <em>Proceedings of the Royal Society A</em>, 115(772), 700–721, 1927. <a href="https://doi.org/10.1098/rspa.1927.0118">doi:10.1098/rspa.1927.0118</a>.</li>
+    <li>A. A. King, M. Domenech de Cellès, F. M. G. Magpantay, and P. Rohani, “Avoidable errors in the modelling of outbreaks of emerging pathogens, with special reference to Ebola,” <em>Proceedings of the Royal Society B</em>, 282, 20150347, 2015. <a href="https://doi.org/10.1098/rspb.2015.0347">doi:10.1098/rspb.2015.0347</a>.</li>
+    <li>R. Li et al., “Substantial undocumented infection facilitates the rapid dissemination of novel coronavirus (SARS-CoV-2),” <em>Science</em>, 368(6490), 489–493, 2020. <a href="https://doi.org/10.1126/science.abb3221">doi:10.1126/science.abb3221</a>.</li>
+    <li>M. Raissi, P. Perdikaris, and G. E. Karniadakis, “Physics-informed neural networks: A deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations,” <em>Journal of Computational Physics</em>, 378, 686–707, 2019. <a href="https://doi.org/10.1016/j.jcp.2018.10.045">doi:10.1016/j.jcp.2018.10.045</a>.</li>
+    <li>R. Dandekar, C. Rackauckas, and G. Barbastathis, “A Machine Learning-Aided Global Diagnostic and Comparative Tool to Assess Effect of Quarantine Control in COVID-19 Spread,” <em>Patterns</em>, 1(9), 100145, 2020. <a href="https://doi.org/10.1016/j.patter.2020.100145">doi:10.1016/j.patter.2020.100145</a>.</li>
+    <li>D. P. Kingma and J. Ba, “Adam: A Method for Stochastic Optimization,” <em>3rd International Conference on Learning Representations</em>, 2015. <a href="https://doi.org/10.48550/arXiv.1412.6980">doi:10.48550/arXiv.1412.6980</a>.</li>
+  </ol>
+
+  <h2 class="page-break">Appendix A. Reproducibility</h2>
+  <p>The complete maintained checklist is in <code>REPRODUCIBILITY.md</code>. The final run used Python 3.14.7, NumPy 2.5.4, SciPy 1.18.1, and Matplotlib 3.11.2. Tuning seeds were 3346–3348; confirmation seeds were 4346–4348. Each seed contains 5,000 outbreaks with a 3,500 / 750 / 750 split.</p>
+  <pre>python -m pip install -r neural_network/requirements.txt
+python -m unittest discover -s neural_network/tests -v
+python -m neural_network.run_experiment --config neural_network/configs/alan_candidate.json --output-dir neural_network/artifacts/alan_candidate_final
+python -m visualization.make_final_figures --run neural_network/artifacts/alan_candidate_final --out report_figures
+npm --prefix frontend run check</pre>
+
+  <table>
+    <caption>Artifact map.</caption>
+    <tbody>
+      <tr><th>Validation selection</th><td><code>neural_network/artifacts/alan_validation_tuning/results.json</code></td></tr>
+      <tr><th>Frozen configuration</th><td><code>neural_network/configs/alan_candidate.json</code></td></tr>
+      <tr><th>Effective versions and protocol</th><td><code>neural_network/artifacts/alan_candidate_final/run_settings.json</code></td></tr>
+      <tr><th>Aggregate confirmation results</th><td><code>neural_network/artifacts/alan_candidate_final/summary.json</code></td></tr>
+      <tr><th>Per-seed evidence</th><td><code>seed_&lt;seed&gt;/{dataset, model, history, predictions, metrics, figures}</code></td></tr>
+      <tr><th>Shared checks</th><td><code>neural_network/tests/test_pipeline.py</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Appendix B. Additional Confirmation Figures</h2>
+  <div class="figure-grid">
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4347/figures/standard/beta_estimates.png" alt="Seed 4347 standard estimates" />
+      <figcaption><strong>Figure 7.</strong> Seed 4347, 70% reporting: NN MAE 0.01435; SIR MAE 0.01778.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4347/figures/reduced_reporting/beta_estimates.png" alt="Seed 4347 reduced estimates" />
+      <figcaption><strong>Figure 8.</strong> Seed 4347, 50% reporting: NN MAE 0.01576; SIR MAE 0.02458.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4348/figures/standard/beta_estimates.png" alt="Seed 4348 standard estimates" />
+      <figcaption><strong>Figure 9.</strong> Seed 4348, 70% reporting: NN MAE 0.01447; SIR MAE 0.01790.</figcaption>
+    </figure>
+    <figure class="figure">
+      <img src="../neural_network/artifacts/alan_candidate_final/seed_4348/figures/reduced_reporting/beta_estimates.png" alt="Seed 4348 reduced estimates" />
+      <figcaption><strong>Figure 10.</strong> Seed 4348, 50% reporting: NN MAE 0.01533; SIR MAE 0.02424.</figcaption>
+    </figure>
+  </div>
+
+  <p class="footer-note">Synthetic research artifact. Results are not medical, clinical, or public-health guidance.</p>
+</main>
+</body>
+</html>

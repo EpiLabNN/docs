@@ -12,22 +12,27 @@ and collects the material needed to make the final artifact understandable and r
 | [PROJECT_PLAN.md](PROJECT_PLAN.md) | Current assumptions, implemented starter features, and remaining project work. |
 | [GIT_WORKFLOW.md](GIT_WORKFLOW.md) | The existing component-repository push shortcuts. |
 | [../README.md](../README.md) | Team responsibilities, setup, commands, and project overview. |
+| [FINAL_REPORT.html](FINAL_REPORT.html) | Editable, rubric-aligned final report source. |
+| [FINAL_REPORT.pdf](FINAL_REPORT.pdf) | Generated submission-format report. |
+| [REPRODUCIBILITY.md](REPRODUCIBILITY.md) | Exact environment, commands, seeds, outputs, and fingerprints. |
+| [CONTRIBUTIONS.md](CONTRIBUTIONS.md) | Evidence-based member contributions and sign-off. |
+| [RUBRIC_CHECKLIST.md](RUBRIC_CHECKLIST.md) | Rubric coverage and remaining submission gates. |
 
 ## What Nicolas should do next
 
-- [ ] Review the proposal against the implementation and keep `PROJECT_PLAN.md`
+- [x] Review the proposal against the implementation and keep `PROJECT_PLAN.md`
   accurate when the team agrees on a change.
-- [ ] Ask each coordinator for a short explanation of their component, the checks
+- [x] Ask each coordinator for a short explanation of their component, the checks
   they ran, their final settings, and limitations they observed.
-- [ ] Work with [visualization](../visualization/README.md) to select readable final
+- [x] Work with [visualization](../visualization/README.md) to select readable final
   figures and write captions that explain the reporting condition and sample size.
-- [ ] Assemble the report around the problem, simulation/data, neural network,
+- [x] Assemble the report around the problem, simulation/data, neural network,
   classical baseline, evaluation, results, and limitations.
-- [ ] Explain whether the tentative 10% MAE improvement goal was met using the
+- [x] Explain whether the tentative 10% MAE improvement goal was met using the
   final agreed experiments. Keep preliminary smoke-run results labeled as preliminary.
-- [ ] Build the reproducibility appendix from saved settings, versions, seeds,
+- [x] Build the reproducibility appendix from saved settings, versions, seeds,
   split sizes, commands, and output-file locations.
-- [ ] Collect each member's contributions and record decisions that changed the plan.
+- [x] Collect available contribution evidence and record decisions that changed the plan.
 - [ ] Have all five members review the report and packaged artifact before submission.
 
 ## What everyone should hand in

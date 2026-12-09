@@ -57,18 +57,18 @@ subgroups have null MAE. Inference timings are warmed batch means and exclude
 training, imports, loading, and file I/O. Timing varies with hardware and batch size.
 Across-seed standard deviations use the population convention, with zero for one seed.
 
-## Remaining project work
+## Final integration status
 
-- [ ] Agree on starter numeric parameters, low-case threshold, and final random seeds.
-- [ ] Use validation results to choose training settings; freeze them for final evaluation.
-- [ ] Run full 5,000-outbreak experiments across the agreed repeated seeds.
-- [ ] Interpret errors by beta, reporting level, and outbreak size. Investigate out-of-range
+- [x] Freeze numeric parameters, low-case threshold, and final random seeds.
+- [x] Use validation results to choose training settings; freeze them for final evaluation.
+- [x] Run full 5,000-outbreak experiments across the agreed repeated seeds.
+- [x] Interpret errors by beta, reporting level, and outbreak size. Investigate out-of-range
   network estimates and cases in which the baseline performs better.
-- [ ] Report whether the 10% MAE improvement goal was met, including negative findings.
-- [ ] Prepare final report figures, limitations, and a reproducibility appendix using saved
+- [x] Report whether the 10% MAE improvement goal was met, including negative findings.
+- [x] Prepare final report figures, limitations, and a reproducibility appendix using saved
   settings, versions, seeds, split sizes, and metrics.
-- [ ] Record each member's contributions and team decisions.
-- [ ] Package root runner/setup/tests alongside all component repositories.
+- [x] Record available contribution evidence and team decisions.
+- [x] Package root runner/setup/tests in the neural-network integration repository.
 - [ ] All five members review the final report and artifact before submission.
 
 An aggregated historical COVID-19 case study is optional. It lacks ground-truth
